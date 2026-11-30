@@ -136,6 +136,7 @@ class TestAnnouncementEmail:
         assert "2027" in subject
         assert f"/email/2027/poster-{language.lower()}.jpg" in html
         assert "/email/2027/hero-2027.png" in html
+        assert f"/email/2027/web-{language.lower()}.jpg" in html
         assert "apps.apple.com" in html
         assert "{{" not in html and "IMG/" not in html
 
