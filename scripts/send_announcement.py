@@ -13,6 +13,7 @@ Usage (uses the same settings as the API):
     python -m scripts.send_announcement --audience all        # users + everyone who joined a draw
     python -m scripts.send_announcement --year 2025           # only people who signed up in 2025
     python -m scripts.send_announcement --year 2025 --audience all --apply
+    python -m scripts.send_announcement --exclude-file skip.txt   # one address per line to leave out
 
 --rate is e-mails per second (default 5); keep it under the SES sending rate of the account.
 """
@@ -43,6 +44,7 @@ def main() -> int:
     parser.add_argument("--lang", default="TR", choices=["TR", "EN", "tr", "en"], help="language for --to")
     parser.add_argument("--limit", type=int, default=0, help="send to at most this many recipients")
     parser.add_argument("--rate", type=float, default=5.0, help="e-mails per second")
+    parser.add_argument("--exclude-file", help="text file with addresses to leave out, one per line")
     parser.add_argument("--year", type=int, help="only people who signed up (or joined a draw, with --audience all) in this year")
     args = parser.parse_args()
     since = datetime(args.year, 1, 1) if args.year else None
@@ -67,6 +69,12 @@ def main() -> int:
     db = SessionLocal()
     try:
         recipients = collect_recipients(db, args.campaign, args.audience, since=since, until=until)
+        if args.exclude_file:
+            with open(args.exclude_file, encoding="utf-8") as handle:
+                excluded = {line.strip().lower() for line in handle if line.strip() and not line.startswith("#")}
+            before = len(recipients)
+            recipients = [(email, language) for email, language in recipients if email not in excluded]
+            print(f"Left out {before - len(recipients)} addresses listed in {args.exclude_file}")
         if args.limit:
             recipients = recipients[: args.limit]
         by_language = Counter(language for _, language in recipients)
