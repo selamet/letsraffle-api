@@ -90,6 +90,8 @@ class Settings(BaseSettings):
     aws_access_key_id: Optional[str] = None
     aws_secret_access_key: Optional[str] = None
     ses_from_email: str = "noreply@example.com"
+    # Name shown next to the address in mail apps (e.g. "Lets Raffle <hey@letsraffle.co>").
+    ses_from_name: str = "Lets Raffle"
     
     # Admin panel (read-only). Off unless both the e-mail and the bcrypt hash are set.
     admin_email: Optional[str] = None

@@ -8,6 +8,7 @@ Creates HTML emails using Jinja2 template engine.
 import logging
 from datetime import datetime, timedelta, timezone
 from email.mime.multipart import MIMEMultipart
+from email.utils import formataddr
 from email.mime.text import MIMEText
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
@@ -101,9 +102,17 @@ class EmailService:
     def __init__(self):
         """Initialize SES client and Jinja2 environment"""
         self.ses_client = self._create_ses_client()
-        self.from_email = settings.ses_from_email
+        self.from_email = self.sender(settings.ses_from_email, settings.ses_from_name)
         self.jinja_env = self._create_jinja_env()
     
+
+    @staticmethod
+    def sender(address: str, name: str) -> str:
+        """`Name <address>`, unless the address already carries a name."""
+        if not name or "<" in address:
+            return address
+        return formataddr((name, address), charset="utf-8")
+
     def _create_ses_client(self) -> boto3.client:
         """Create and configure SES client"""
         ses_config = {}

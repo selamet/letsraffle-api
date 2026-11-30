@@ -153,3 +153,12 @@ class TestAnnouncementEmail:
     def test_send_failure_returns_false(self, email_service):
         email_service.ses_client.send_raw_email.side_effect = RuntimeError("boom")
         assert email_service.send_announcement_email(CAMPAIGN, "ayse@test.com", "TR") is False
+
+
+class TestSender:
+    def test_name_is_added_to_a_bare_address(self):
+        assert EmailService.sender("hey@letsraffle.co", "Lets Raffle") == "Lets Raffle <hey@letsraffle.co>"
+
+    def test_existing_name_or_empty_name_is_kept(self):
+        assert EmailService.sender("Santa <hey@letsraffle.co>", "Lets Raffle") == "Santa <hey@letsraffle.co>"
+        assert EmailService.sender("hey@letsraffle.co", "") == "hey@letsraffle.co"
