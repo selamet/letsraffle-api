@@ -1,6 +1,7 @@
 """
 Announcement e-mails: opt-out link, recipients and rendering.
 """
+from datetime import datetime
 from email import message_from_string
 from unittest.mock import MagicMock, patch
 
@@ -90,6 +91,18 @@ class TestRecipients:
         assert [email for email, _ in collect_recipients(test_db, "another-campaign")] == ["organizer@test.com"]
         assert test_db.query(CampaignEmail).count() == 1
 
+    def test_year_keeps_only_people_from_that_year(self, test_db):
+        self._seed(test_db)
+        loner = test_db.query(User).filter(User.email == "loner@test.com").one()
+        loner.created_at = datetime(2025, 12, 1)
+        guest = test_db.query(Participant).filter(Participant.email == "guest@test.com").one()
+        guest.created_at = datetime(2025, 11, 20)
+        test_db.commit()
+        since, until = datetime(2025, 1, 1), datetime(2026, 1, 1)
+        assert collect_recipients(test_db, CAMPAIGN, since=since, until=until) == [("loner@test.com", "TR")]
+        emails = [email for email, _ in collect_recipients(test_db, CAMPAIGN, "all", since=since, until=until)]
+        assert emails == ["guest@test.com", "loner@test.com"]
+
 
 class TestAnnouncementEmail:
     @pytest.mark.parametrize("language,phrase", [("TR", "Çekilişini başlat"), ("EN", "Start your draw")])
@@ -102,6 +115,7 @@ class TestAnnouncementEmail:
         assert phrase in html
         assert "2027" in subject
         assert f"/email/2027/poster-{language.lower()}.jpg" in html
+        assert "/email/2027/hero-2027.png" in html
         assert "apps.apple.com" in html
         assert "{{" not in html and "IMG/" not in html
 

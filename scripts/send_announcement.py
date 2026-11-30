@@ -11,6 +11,8 @@ Usage (uses the same settings as the API):
     python -m scripts.send_announcement --apply --limit 20    # first 20 recipients
     python -m scripts.send_announcement --apply               # everyone left
     python -m scripts.send_announcement --audience all        # users + everyone who joined a draw
+    python -m scripts.send_announcement --year 2025           # only people who signed up in 2025
+    python -m scripts.send_announcement --year 2025 --audience all --apply
 
 --rate is e-mails per second (default 5); keep it under the SES sending rate of the account.
 """
@@ -18,6 +20,7 @@ import argparse
 import sys
 import time
 from collections import Counter
+from datetime import datetime
 
 from app.config import settings
 from app.models.database import SessionLocal
@@ -40,7 +43,10 @@ def main() -> int:
     parser.add_argument("--lang", default="TR", choices=["TR", "EN", "tr", "en"], help="language for --to")
     parser.add_argument("--limit", type=int, default=0, help="send to at most this many recipients")
     parser.add_argument("--rate", type=float, default=5.0, help="e-mails per second")
+    parser.add_argument("--year", type=int, help="only people who signed up (or joined a draw, with --audience all) in this year")
     args = parser.parse_args()
+    since = datetime(args.year, 1, 1) if args.year else None
+    until = datetime(args.year + 1, 1, 1) if args.year else None
 
     if args.campaign not in EmailService.ANNOUNCEMENT_CONFIG:
         print(f"Unknown campaign '{args.campaign}'. Known: {', '.join(EmailService.ANNOUNCEMENT_CONFIG)}")
@@ -60,11 +66,12 @@ def main() -> int:
 
     db = SessionLocal()
     try:
-        recipients = collect_recipients(db, args.campaign, args.audience)
+        recipients = collect_recipients(db, args.campaign, args.audience, since=since, until=until)
         if args.limit:
             recipients = recipients[: args.limit]
         by_language = Counter(language for _, language in recipients)
-        print(f"Campaign '{args.campaign}', audience '{args.audience}': {len(recipients)} recipients {dict(by_language)}")
+        window = f", year {args.year}" if args.year else ""
+        print(f"Campaign '{args.campaign}', audience '{args.audience}'{window}: {len(recipients)} recipients {dict(by_language)}")
 
         if not args.apply:
             print("Dry run - nothing sent. Re-run with --apply to send.")

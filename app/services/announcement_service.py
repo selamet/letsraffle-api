@@ -5,7 +5,8 @@ Recipients are registered users (optionally also everyone who joined a draw). Ad
 opted out, or that already received the campaign, are left out.
 """
 
-from typing import Dict, List, Tuple
+from datetime import datetime
+from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -26,11 +27,19 @@ def _looks_deliverable(email: str) -> bool:
     return bool(local) and "." in domain and " " not in email
 
 
-def collect_recipients(db: Session, campaign: str, audience: str = AUDIENCE_USERS) -> List[Tuple[str, str]]:
+def collect_recipients(
+    db: Session,
+    campaign: str,
+    audience: str = AUDIENCE_USERS,
+    since: Optional[datetime] = None,
+    until: Optional[datetime] = None,
+) -> List[Tuple[str, str]]:
     """
     Return (email, language) pairs for a campaign, sorted by address.
 
     The language is the one of the most recent draw the address created or joined; Turkish otherwise.
+    `since` / `until` keep only users who signed up (and, for the "all" audience, people who joined
+    a draw) in that window; `until` is exclusive.
     """
     # Most recent draw language per address, from draws they joined and draws they created.
     languages: Dict[str, str] = {}
@@ -51,9 +60,19 @@ def collect_recipients(db: Session, campaign: str, audience: str = AUDIENCE_USER
     for email, language in created:
         languages[normalize_email(email)] = (language or Language.TR.value).upper()
 
-    addresses = {normalize_email(email) for (email,) in db.query(User.email).all()}
+    users = db.query(User.email)
+    if since:
+        users = users.filter(User.created_at >= since)
+    if until:
+        users = users.filter(User.created_at < until)
+    addresses = {normalize_email(email) for (email,) in users.all()}
     if audience == AUDIENCE_ALL:
-        addresses |= {normalize_email(email) for (email,) in db.query(Participant.email).distinct().all()}
+        joined_query = db.query(Participant.email)
+        if since:
+            joined_query = joined_query.filter(Participant.created_at >= since)
+        if until:
+            joined_query = joined_query.filter(Participant.created_at < until)
+        addresses |= {normalize_email(email) for (email,) in joined_query.distinct().all()}
 
     opted_out = {normalize_email(email) for (email,) in db.query(EmailUnsubscribe.email).all()}
     already_sent = {
