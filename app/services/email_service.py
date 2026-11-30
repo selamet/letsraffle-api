@@ -75,10 +75,10 @@ class EmailService:
         '2027-launch': {
             Language.TR.value: {
                 'template': 'announcement-2027-tr.html',
-                'subject': "🎄 Lets Raffle 2027'ye hazır: yeni tasarım ve iPhone uygulaması",
+                'subject': "🎄 Lets Raffle 2027'ye hazır: baştan sona yenilendi ✨",
                 'text': (
-                    "Lets Raffle 2027 için baştan aşağı yenilendi: yeni tasarım, iPhone uygulaması, "
-                    "ofise asmalık QR kodlu afiş ve hikâyede paylaşılabilen davetiye.\n\n"
+                    "Lets Raffle 2027 için baştan aşağı yenilendi: yeni tasarım, ofise asılacak QR kodlu afiş, "
+                    "hikâyede paylaşılan davetiye ve şimdi bir de iPhone uygulaması.\n\n"
                     "Çekilişini başlat: {site}\n"
                     "iPhone uygulaması: {app_store}\n\n"
                     "Bu e-postaları almak istemiyorsan listeden çık: {unsubscribe}\n"
@@ -86,10 +86,10 @@ class EmailService:
             },
             Language.EN.value: {
                 'template': 'announcement-2027-en.html',
-                'subject': '🎄 Lets Raffle is ready for 2027: a new look and an iPhone app',
+                'subject': '🎄 Lets Raffle is ready for 2027: a fresh new look ✨',
                 'text': (
-                    "Lets Raffle has been rebuilt for 2027: a new look, an iPhone app, "
-                    "a printable QR poster for the office and an invitation card for stories.\n\n"
+                    "Lets Raffle has been rebuilt for 2027: a fresh new look, a printable QR poster for the office, "
+                    "an invitation card for stories and now an iPhone app too.\n\n"
                     "Start your draw: {site}\n"
                     "iPhone app: {app_store}\n\n"
                     "To stop receiving these e-mails, unsubscribe: {unsubscribe}\n"

@@ -91,6 +91,26 @@ class TestRecipients:
         assert [email for email, _ in collect_recipients(test_db, "another-campaign")] == ["organizer@test.com"]
         assert test_db.query(CampaignEmail).count() == 1
 
+    def test_language_follows_the_most_recent_draw(self, test_db):
+        self._seed(test_db)  # organizer created an English draw
+        organizer = test_db.query(User).filter(User.email == "Organizer@test.com").one()
+        old = test_db.query(Draw).one()
+        old.created_at = datetime(2025, 12, 1)
+        turkish = Draw(creator_id=organizer.id, language="TR", created_at=datetime(2026, 11, 1))
+        test_db.add(turkish)
+        test_db.flush()
+        friend = User(email="friend@test.com", password="x")
+        test_db.add(friend)
+        test_db.flush()
+        test_db.add(Draw(creator_id=friend.id, language="TR", created_at=datetime(2025, 1, 1)))
+        test_db.add(Participant(draw_id=old.id, first_name="Friend", last_name="F", email="friend@test.com"))
+        test_db.commit()
+        assert dict(collect_recipients(test_db, CAMPAIGN)) == {
+            "friend@test.com": "EN",     # created a Turkish draw, then joined a newer English one
+            "loner@test.com": "TR",
+            "organizer@test.com": "TR",  # newest draw is Turkish
+        }
+
     def test_year_keeps_only_people_from_that_year(self, test_db):
         self._seed(test_db)
         loner = test_db.query(User).filter(User.email == "loner@test.com").one()

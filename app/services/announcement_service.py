@@ -42,22 +42,19 @@ def collect_recipients(
     a draw) in that window; `until` is exclusive.
     """
     # Most recent draw language per address, from draws they joined and draws they created.
+    # Turkish draws get the Turkish e-mail, English draws the English one.
     languages: Dict[str, str] = {}
     joined = (
-        db.query(Participant.email, Draw.language)
+        db.query(Draw.created_at, Draw.id, Participant.email, Draw.language)
         .join(Draw, Participant.draw_id == Draw.id)
-        .order_by(Draw.created_at.asc(), Draw.id.asc())
         .all()
     )
-    for email, language in joined:
-        languages[normalize_email(email)] = (language or Language.TR.value).upper()
     created = (
-        db.query(User.email, Draw.language)
+        db.query(Draw.created_at, Draw.id, User.email, Draw.language)
         .join(Draw, Draw.creator_id == User.id)
-        .order_by(Draw.created_at.asc(), Draw.id.asc())
         .all()
     )
-    for email, language in created:
+    for _, _, email, language in sorted(joined + created, key=lambda row: (row[0] or datetime.min, row[1])):
         languages[normalize_email(email)] = (language or Language.TR.value).upper()
 
     users = db.query(User.email)
