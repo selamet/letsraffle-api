@@ -87,6 +87,24 @@ class Participant(BaseModel):
         return f"<Participant(id={self.id}, name={self.first_name} {self.last_name}, draw_id={self.draw_id})>"
 
 
+class DrawExclusion(BaseModel):
+    """Two participants of a draw who must not draw each other (in either direction)."""
+
+    __tablename__ = "draw_exclusions"
+    __table_args__ = (
+        UniqueConstraint('draw_id', 'participant_a_id', 'participant_b_id', name='uq_draw_exclusion_pair'),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    draw_id = Column(Integer, ForeignKey("draws.id", ondelete="CASCADE"), nullable=False, index=True)
+    # Stored with participant_a_id < participant_b_id.
+    participant_a_id = Column(Integer, ForeignKey("participants.id", ondelete="CASCADE"), nullable=False)
+    participant_b_id = Column(Integer, ForeignKey("participants.id", ondelete="CASCADE"), nullable=False)
+
+    def __repr__(self):
+        return f"<DrawExclusion(draw_id={self.draw_id}, {self.participant_a_id} x {self.participant_b_id})>"
+
+
 class DrawResult(BaseModel):
     """DrawResult model representing the result of a draw (who gives to whom)."""
 

@@ -32,6 +32,10 @@ MESSAGES: Dict[str, Dict[str, Dict[str, str]]] = {
         "TR": {"title": "Çekiliş yapılamadı ⏳", "body": "Şu an {count} katılımcı var, en az 3 gerekiyor. Davet et ya da tarihi güncelle."},
         "EN": {"title": "The draw couldn't run ⏳", "body": "There are {count} participants so far and at least 3 are needed. Invite more people or change the date."},
     },
+    "draw_blocked": {
+        "TR": {"title": "Çekiliş yapılamadı ⏳", "body": "Birbirine çıkmasın dediğin kişiler yüzünden şu an eşleşme bulunamıyor. Bir eşleşmeyi kaldır ya da birkaç kişi daha davet et."},
+        "EN": {"title": "The draw couldn't run ⏳", "body": "The people you said shouldn't draw each other leave no possible match right now. Remove a pair or invite a few more people."},
+    },
     "draw_reminder": {
         "TR": {"title": "Çekiliş yarın! 🎄", "body": "Çekilişin 24 saat içinde yapılacak."},
         "EN": {"title": "Draw tomorrow! 🎄", "body": "Your draw takes place within 24 hours."},
@@ -128,6 +132,13 @@ class PushService:
         if not draw or not draw.creator_id:
             return 0
         return self._deliver(self._organizer_devices(draw), "draw_not_run", draw, count=participant_count)
+
+    def notify_draw_blocked(self, draw_id: int) -> int:
+        """Tell the organizer their scheduled draw could not run because of the excluded pairs."""
+        draw = self.db.query(Draw).filter(Draw.id == draw_id).first()
+        if not draw or not draw.creator_id:
+            return 0
+        return self._deliver(self._organizer_devices(draw), "draw_blocked", draw, payload_type="draw_not_run")
 
     def send_due_reminders(self, now: Optional[datetime] = None) -> int:
         """Notify organizers and participants of draws happening within 24 hours (once per draw)."""

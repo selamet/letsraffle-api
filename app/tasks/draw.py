@@ -18,7 +18,8 @@ from app.core.exceptions import (
     DrawServiceException,
     InsufficientParticipantsError,
     DrawAlreadyCompletedError,
-    DrawNotFoundError
+    DrawNotFoundError,
+    ExclusionConflictError
 )
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,15 @@ def execute_scheduled_draw_task(self) -> Dict[str, Any]:
                 })
                 continue
 
+            if not _exclusions_feasible(db, draw.id):
+                _notify_not_run(db, draw, participant_count, now, reason="exclusions")
+                skipped_draws.append({
+                    "draw_id": draw.id,
+                    "reason": "exclusions_impossible",
+                    "participant_count": participant_count
+                })
+                continue
+
             draw.status = DrawStatus.IN_PROGRESS.value
             db.commit()
 
@@ -113,7 +123,17 @@ def execute_scheduled_draw_task(self) -> Dict[str, Any]:
         db.close()
 
 
-def _notify_not_run(db: Session, draw: Draw, participant_count: int, now: datetime) -> bool:
+def _exclusions_feasible(db: Session, draw_id: int) -> bool:
+    service = DrawService(db)
+    pairs = service.get_exclusion_pairs(draw_id)
+    if not pairs:
+        return True
+    from app.services.matching import is_feasible
+    ids = [pid for (pid,) in db.query(Participant.id).filter(Participant.draw_id == draw_id).all()]
+    return is_feasible(ids, pairs)
+
+
+def _notify_not_run(db: Session, draw: Draw, participant_count: int, now: datetime, reason: str = "participants") -> bool:
     """
     Tell the organizer (push + e-mail) that a scheduled draw could not run for lack of participants.
 
@@ -125,8 +145,12 @@ def _notify_not_run(db: Session, draw: Draw, participant_count: int, now: dateti
     draw.not_run_notified_at = now
     db.commit()
 
-    from app.tasks.push_tasks import enqueue, send_draw_not_run_push_task
+    from app.tasks.push_tasks import enqueue, send_draw_not_run_push_task, send_draw_blocked_push_task
     from app.tasks.email_tasks import send_draw_not_run_email_task
+    if reason == "exclusions":
+        # The "too few people" e-mail would be misleading here; the app shows the pairs to fix.
+        enqueue(send_draw_blocked_push_task, draw.id)
+        return True
     enqueue(send_draw_not_run_push_task, draw.id, participant_count)
     enqueue(send_draw_not_run_email_task, draw.id)
     return True
@@ -180,6 +204,15 @@ def process_draw(self, draw_id: int) -> Dict[str, Any]:
         
     except DrawAlreadyCompletedError as e:
         return _handle_error(db, draw_id, "already_completed", str(e), logger.warning)
+
+    except ExclusionConflictError as e:
+        response = _handle_error(db, draw_id, "exclusions_impossible", str(e), logger.error)
+        # Put the draw back so the organizer can fix the pairs and run it again.
+        draw = db.query(Draw).filter(Draw.id == draw_id).first()
+        if draw and draw.status == DrawStatus.IN_PROGRESS.value:
+            draw.status = DrawStatus.ACTIVE.value
+            db.commit()
+        return response
         
     except DrawServiceException as e:
         return _handle_error(db, draw_id, "service_error", str(e), logger.error)
