@@ -17,3 +17,7 @@ class DrawNotFoundError(DrawServiceException):
     """Raised when a draw is not found"""
     pass
 
+
+class ExclusionConflictError(DrawServiceException):
+    """The "must not draw each other" pairs leave no valid assignment."""
+    pass

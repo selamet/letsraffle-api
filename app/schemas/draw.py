@@ -34,6 +34,32 @@ class ManualDrawCreate(BaseModel):
         max_length=MAX_MANUAL_DRAW_PARTICIPANTS,
         description="List of participants (minimum 3, maximum 100)"
     )
+    exclusions: List[List[int]] = Field(
+        default_factory=list,
+        alias="exclusions",
+        max_length=200,
+        description="Pairs of participant indexes (into `participants`) who must not draw each other",
+    )
+
+    @field_validator('exclusions')
+    @classmethod
+    def validate_exclusion_shape(cls, v: List[List[int]]) -> List[List[int]]:
+        for pair in v:
+            if len(pair) != 2 or pair[0] == pair[1] or min(pair) < 0:
+                raise ValueError("each exclusion must be two different participant indexes")
+        return v
+
+    @model_validator(mode='after')
+    def validate_exclusions_possible(self):
+        from app.services.matching import is_feasible
+        if not self.exclusions:
+            return self
+        count = len(self.participants)
+        if any(index >= count for pair in self.exclusions for index in pair):
+            raise ValueError("exclusion index is out of range")
+        if not is_feasible(range(count), self.exclusions):
+            raise ValueError("exclusions_impossible: no draw is possible with these exclusions")
+        return self
 
     @field_validator('language')
     @classmethod
@@ -222,6 +248,9 @@ class DrawDetailResponse(BaseModel):
     created_at: datetime = Field(..., alias="createdAt")
     language: str = Field(..., alias="language")
     participants: List[ParticipantDetail]
+    exclusions: List["ExclusionItem"] = Field(default_factory=list)
+    # False while the pairs leave no valid draw (e.g. too few people yet); the draw cannot run then.
+    exclusions_feasible: bool = Field(True, alias="exclusionsFeasible")
 
 
 class UpdateDrawSchedule(BaseModel):
@@ -267,3 +296,35 @@ class MatchResult(BaseModel):
     draw_id: int = Field(..., alias="drawId")
     invite_code: Optional[str] = Field(None, alias="inviteCode")
     receiver: MatchReceiver
+
+
+# "Must not draw each other" pairs
+
+class ExclusionCreate(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    participant_ids: List[int] = Field(..., alias="participantIds", min_length=2, max_length=2)
+
+    @field_validator('participant_ids')
+    @classmethod
+    def two_different_people(cls, v: List[int]) -> List[int]:
+        if v[0] == v[1]:
+            raise ValueError("participantIds must be two different participants")
+        return sorted(v)
+
+
+class ExclusionItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    participant_ids: List[int] = Field(..., alias="participantIds")
+
+
+class ExclusionResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    exclusion: ExclusionItem
+    exclusions_feasible: bool = Field(..., alias="exclusionsFeasible")
+
+
+DrawDetailResponse.model_rebuild()

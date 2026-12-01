@@ -9,10 +9,11 @@ from app.schemas.draw import (
     DynamicDrawCreate, DynamicDrawResponse,
     DrawPublicInfo, ParticipantJoinRequest,
     DrawDetailResponse, ParticipantDetail, UpdateDrawSchedule,
-    DrawListItem
+    DrawListItem, ExclusionCreate, ExclusionItem, ExclusionResponse
 )
 from fastapi import APIRouter, Depends, HTTPException, status
-from app.models.draw import Draw, DrawStatus, DrawType, Participant, Language, DrawResult
+from app.models.draw import Draw, DrawStatus, DrawType, Participant, Language, DrawResult, DrawExclusion
+from app.services import matching
 from app.models.device import DeviceParticipant
 from app.utils.link_generator import generate_invite_code
 from app.utils.draw_date import normalize_and_validate_draw_date
@@ -76,7 +77,11 @@ async def create_manual_draw(
             )
             for p in draw_data.participants
         ]
-        db.bulk_save_objects(participants_data)
+        db.add_all(participants_data)
+        db.flush()
+        _add_exclusions(db, new_draw.id, [
+            (participants_data[a].id, participants_data[b].id) for a, b in draw_data.exclusions
+        ])
         db.commit()
 
         from app.tasks.draw import process_draw
@@ -468,7 +473,10 @@ async def get_draw_detail(
         for p in participants
     ]
     
+    exclusions = _exclusion_rows(db, draw.id)
     return DrawDetailResponse(
+        exclusions=[_exclusion_item(row) for row in exclusions],
+        exclusions_feasible=_exclusions_feasible(db, draw.id, exclusions),
         id=draw.id,
         draw_type=draw.draw_type,
         status=draw.status,
@@ -603,6 +611,10 @@ async def delete_participant(
             detail="Cannot delete the organizer from the draw"
         )
     
+    db.query(DrawExclusion).filter(
+        DrawExclusion.draw_id == draw_id,
+        (DrawExclusion.participant_a_id == participant_id) | (DrawExclusion.participant_b_id == participant_id)
+    ).delete(synchronize_session=False)
     db.delete(participant)
     db.commit()
     
@@ -746,6 +758,12 @@ async def execute_draw(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Minimum 3 participants required. Current: {participant_count}"
         )
+
+    if not _exclusions_feasible(db, draw_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="exclusions_impossible"
+        )
     
     draw.status = DrawStatus.IN_PROGRESS.value
     db.commit()
@@ -790,3 +808,86 @@ async def get_my_result_as_organizer(
 
     return build_match_result(db, draw, participant)
 
+
+# ---------------------------------------------------------------------------
+# "Must not draw each other" pairs (organizer only)
+# ---------------------------------------------------------------------------
+
+def _exclusion_rows(db: Session, draw_id: int) -> List[DrawExclusion]:
+    return db.query(DrawExclusion).filter(DrawExclusion.draw_id == draw_id).order_by(DrawExclusion.id).all()
+
+
+def _exclusion_item(row: DrawExclusion) -> ExclusionItem:
+    return ExclusionItem(id=row.id, participant_ids=[row.participant_a_id, row.participant_b_id])
+
+
+def _exclusions_feasible(db: Session, draw_id: int, rows: Optional[List[DrawExclusion]] = None) -> bool:
+    """True when a valid draw exists for the current participants and pairs (or there are no pairs)."""
+    rows = _exclusion_rows(db, draw_id) if rows is None else rows
+    if not rows:
+        return True
+    ids = [pid for (pid,) in db.query(Participant.id).filter(Participant.draw_id == draw_id).all()]
+    return matching.is_feasible(ids, [(r.participant_a_id, r.participant_b_id) for r in rows])
+
+
+def _add_exclusions(db: Session, draw_id: int, pairs) -> None:
+    for pair in matching.normalize_pairs(pairs):
+        a, b = sorted(pair)
+        db.add(DrawExclusion(draw_id=draw_id, participant_a_id=a, participant_b_id=b))
+
+
+def _editable_draw(db: Session, draw_id: int, user: User) -> Draw:
+    draw = db.query(Draw).filter(Draw.id == draw_id).first()
+    if not draw:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draw not found")
+    if draw.creator_id != user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not authorized to modify this draw")
+    if draw.status in (DrawStatus.COMPLETED.value, DrawStatus.IN_PROGRESS.value):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The draw has already run")
+    return draw
+
+
+@router.post("/draws/{draw_id}/exclusions", response_model=ExclusionResponse, status_code=status.HTTP_201_CREATED)
+async def add_exclusion(
+    draw_id: int,
+    payload: ExclusionCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Make two participants never draw each other (e.g. a couple). Organizer only.
+
+    The pair is accepted even if no draw is possible yet (more people may still join);
+    `exclusionsFeasible` tells whether the draw could run right now.
+    """
+    draw = _editable_draw(db, draw_id, current_user)
+    a, b = payload.participant_ids
+    found = db.query(Participant.id).filter(Participant.draw_id == draw.id, Participant.id.in_([a, b])).count()
+    if found != 2:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Participant not found in this draw")
+    row = db.query(DrawExclusion).filter(
+        DrawExclusion.draw_id == draw.id, DrawExclusion.participant_a_id == a, DrawExclusion.participant_b_id == b
+    ).first()
+    if not row:
+        row = DrawExclusion(draw_id=draw.id, participant_a_id=a, participant_b_id=b)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        logger.info(f"Exclusion added: draw_id={draw.id}, pair=({a}, {b}), by_user={current_user.id}")
+    return ExclusionResponse(exclusion=_exclusion_item(row), exclusions_feasible=_exclusions_feasible(db, draw.id))
+
+
+@router.delete("/draws/{draw_id}/exclusions/{exclusion_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_exclusion(
+    draw_id: int,
+    exclusion_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Remove a "must not draw each other" pair. Organizer only."""
+    draw = _editable_draw(db, draw_id, current_user)
+    row = db.query(DrawExclusion).filter(DrawExclusion.id == exclusion_id, DrawExclusion.draw_id == draw.id).first()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exclusion not found")
+    db.delete(row)
+    db.commit()

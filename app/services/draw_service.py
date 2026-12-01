@@ -6,17 +6,19 @@ Secret Santa draw algorithm implementation.
 
 import logging
 import random
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
-from app.models.draw import Draw, Participant, DrawResult, DrawStatus
+from app.models.draw import Draw, Participant, DrawResult, DrawStatus, DrawExclusion
 from app.core.exceptions import (
     DrawServiceException,
     InsufficientParticipantsError,
     DrawAlreadyCompletedError,
-    DrawNotFoundError
+    DrawNotFoundError,
+    ExclusionConflictError
 )
+from app.services import matching
 
 
 logger = logging.getLogger(__name__)
@@ -56,7 +58,7 @@ class DrawService:
         self._validate_draw_status(draw)
         participants = self._get_participants(draw_id)
         self._validate_participant_count(participants, draw_id)
-        matches = self._generate_matches(participants)
+        matches = self._generate_matches(participants, self.get_exclusion_pairs(draw_id))
         draw_results = self._create_draw_results(draw_id, matches)
         self._update_draw_status(draw, DrawStatus.COMPLETED)
         
@@ -91,10 +93,26 @@ class DrawService:
                 f"Draw requires at least 3 participants, got {len(participants)}"
             )
     
-    def _generate_matches(self, participants: List[Participant]) -> List[Dict[str, int]]:
-        """Generate matches using derangement algorithm (no self-assignments)"""
+    def get_exclusion_pairs(self, draw_id: int) -> List[Tuple[int, int]]:
+        """(a, b) participant id pairs that must not draw each other."""
+        return [
+            (a, b) for a, b in self.db.query(DrawExclusion.participant_a_id, DrawExclusion.participant_b_id)
+            .filter(DrawExclusion.draw_id == draw_id).all()
+        ]
+
+    def _generate_matches(self, participants: List[Participant], exclusions: Optional[List[Tuple[int, int]]] = None) -> List[Dict[str, int]]:
+        """Generate matches: nobody draws themselves and excluded pairs never draw each other."""
         participant_ids = [p.id for p in participants]
-        receivers = self._create_derangement(participant_ids)
+        exclusions = matching.pairs_within(participant_ids, exclusions or [])
+        if exclusions:
+            assignment = matching.assign(participant_ids, exclusions)
+            if assignment is None:
+                raise ExclusionConflictError(
+                    f"No assignment satisfies the {len(exclusions)} excluded pairs for {len(participant_ids)} participants"
+                )
+            receivers = [assignment[giver] for giver in participant_ids]
+        else:
+            receivers = self._create_derangement(participant_ids)
         matches = [
             {"giver_id": giver_id, "receiver_id": receiver_id}
             for giver_id, receiver_id in zip(participant_ids, receivers)
