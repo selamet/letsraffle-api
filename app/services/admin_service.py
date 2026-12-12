@@ -416,3 +416,332 @@ def search_people(db: Session, q: str, page: Union[str, int, None] = 1) -> Page[
         )
     )
     return _paginate(query, page, _participation_row)
+
+
+# --- People, companies and global search -------------------------------------
+#
+# A "person" is an e-mail address, wherever it appears: as a registered user,
+# as an organizer (through their user) or as a participant. Grouping is done in
+# Python over a handful of narrow queries; at this app's size (thousands of rows)
+# that is fast and behaves the same on SQLite and PostgreSQL.
+
+# Free/personal mailbox providers, hidden from the company view by default.
+PERSONAL_DOMAINS = frozenset({
+    "gmail.com", "googlemail.com", "hotmail.com", "hotmail.com.tr", "outlook.com", "outlook.com.tr",
+    "live.com", "windowslive.com", "msn.com", "icloud.com", "me.com", "mac.com", "yahoo.com",
+    "yahoo.com.tr", "ymail.com", "yandex.com", "yandex.com.tr", "yandex.ru", "mail.ru", "aol.com",
+    "proton.me", "protonmail.com", "gmx.com", "gmx.de", "web.de", "mynet.com",
+})
+
+PEOPLE_SORTS = {
+    "joined": "Katıldığı çekiliş",
+    "organized": "Açtığı çekiliş",
+    "total": "Toplam çekiliş",
+    "last": "Son hareket",
+    "name": "Ad",
+    "email": "E-posta",
+    "domain": "Şirket / domain",
+}
+DOMAIN_SORTS = {"people": "Kişi", "draws": "Çekiliş", "last": "Son hareket", "domain": "Domain"}
+
+
+def email_domain(email: Optional[str]) -> str:
+    email = (email or "").strip().lower()
+    return email.rsplit("@", 1)[1] if "@" in email else ""
+
+
+def clean_domain(text: Optional[str]) -> str:
+    """'@Trendyol.com ' -> 'trendyol.com'."""
+    return clean_query(text).lower().lstrip("@")
+
+
+def _aware(value: Optional[datetime]) -> Optional[datetime]:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+@dataclass
+class PersonRow:
+    email: str
+    name: str  # name from their most recent participation ("" if they never joined)
+    domain: str
+    user_id: Optional[int]
+    joined: int  # draws joined as a participant
+    organized: int  # draws created with their account
+    last_seen: Optional[datetime]
+    unsubscribed: bool
+
+    @property
+    def total(self) -> int:
+        return self.joined + self.organized
+
+    @property
+    def company(self) -> bool:
+        return bool(self.domain) and self.domain not in PERSONAL_DOMAINS
+
+
+def _all_people(db: Session) -> Dict[str, PersonRow]:
+    people: Dict[str, PersonRow] = {}
+
+    def get(email: str) -> PersonRow:
+        key = email.strip().lower()
+        if key not in people:
+            people[key] = PersonRow(key, "", email_domain(key), None, 0, 0, None, False)
+        return people[key]
+
+    def seen(row: PersonRow, when: Optional[datetime]):
+        when = _aware(when)
+        if when and (row.last_seen is None or when > row.last_seen):
+            row.last_seen = when
+
+    joined_draws: Dict[str, set] = {}
+    for email, first, last, draw_id, created_at in (
+        db.query(Participant.email, Participant.first_name, Participant.last_name, Participant.draw_id, Participant.created_at)
+        .order_by(Participant.created_at.asc(), Participant.id.asc())
+    ):
+        if not email:
+            continue
+        row = get(email)
+        row.name = f"{first} {last}".strip() or row.name
+        joined_draws.setdefault(row.email, set()).add(draw_id)
+        seen(row, created_at)
+    for key, draws in joined_draws.items():
+        people[key].joined = len(draws)
+
+    user_email: Dict[int, str] = {}
+    for user_id, email, created_at in db.query(User.id, User.email, User.created_at):
+        row = get(email)
+        row.user_id = user_id
+        user_email[user_id] = row.email
+        seen(row, created_at)
+    for creator_id, created_at in db.query(Draw.creator_id, Draw.created_at).filter(Draw.creator_id.isnot(None)):
+        key = user_email.get(creator_id)
+        if key:
+            people[key].organized += 1
+            seen(people[key], created_at)
+
+    for (email,) in db.query(EmailUnsubscribe.email):
+        key = (email or "").strip().lower()
+        if key in people:
+            people[key].unsubscribed = True
+    return people
+
+
+def _page_of(items: list, page: Union[str, int, None]) -> Page:
+    page = clamp_page(page)
+    start = (page - 1) * PAGE_SIZE
+    return Page(items=items[start:start + PAGE_SIZE], page=page, total=len(items),
+                has_prev=page > 1, has_next=start + PAGE_SIZE < len(items))
+
+
+def _sort_people(rows: List[PersonRow], sort: str) -> List[PersonRow]:
+    never = datetime.min.replace(tzinfo=timezone.utc)
+    keys = {
+        "joined": lambda r: (-r.joined, -r.organized, r.email),
+        "organized": lambda r: (-r.organized, -r.joined, r.email),
+        "total": lambda r: (-r.total, r.email),
+        "last": lambda r: (-(r.last_seen or never).timestamp(), r.email),
+        "name": lambda r: (r.name.casefold() or "￿", r.email),
+        "email": lambda r: r.email,
+        "domain": lambda r: (r.domain, r.email),
+    }
+    return sorted(rows, key=keys.get(sort, keys["joined"]))
+
+
+@dataclass
+class PeopleFilters:
+    q: str = ""
+    domain: str = ""
+    kind: str = ""  # "" | "users" | "organizers" | "guests" | "company" | "unsubscribed"
+    sort: str = "joined"
+
+
+PEOPLE_KINDS = {
+    "": "Herkes",
+    "users": "Hesabı olanlar",
+    "organizers": "Çekiliş açanlar",
+    "guests": "Sadece katılımcılar",
+    "company": "Şirket e-postaları",
+    "unsubscribed": "E-postadan çıkanlar",
+}
+
+
+def list_people(db: Session, filters: PeopleFilters, page: Union[str, int, None] = 1) -> Page[PersonRow]:
+    rows = list(_all_people(db).values())
+    q = clean_query(filters.q).casefold()
+    if q:
+        rows = [r for r in rows if q in r.email or q in r.name.casefold()]
+    domain = clean_domain(filters.domain)
+    if domain:
+        rows = [r for r in rows if r.domain == domain]
+    kind = filters.kind
+    if kind == "users":
+        rows = [r for r in rows if r.user_id]
+    elif kind == "organizers":
+        rows = [r for r in rows if r.organized]
+    elif kind == "guests":
+        rows = [r for r in rows if not r.user_id]
+    elif kind == "company":
+        rows = [r for r in rows if r.company]
+    elif kind == "unsubscribed":
+        rows = [r for r in rows if r.unsubscribed]
+    sort = filters.sort if filters.sort in PEOPLE_SORTS else "joined"
+    return _page_of(_sort_people(rows, sort), page)
+
+
+@dataclass
+class DomainRow:
+    domain: str
+    people: int
+    users: int
+    organizers: int
+    joined: int  # participations from this domain
+    draws: int  # distinct draws someone from this domain joined or organized
+    last_seen: Optional[datetime]
+
+    @property
+    def company(self) -> bool:
+        return self.domain not in PERSONAL_DOMAINS
+
+
+def _domain_rows(db: Session) -> List[DomainRow]:
+    people = _all_people(db)
+    draws_by_domain: Dict[str, set] = {}
+    for email, draw_id in db.query(Participant.email, Participant.draw_id):
+        draws_by_domain.setdefault(email_domain(email), set()).add(draw_id)
+    for email, draw_id in db.query(User.email, Draw.id).join(Draw, Draw.creator_id == User.id):
+        draws_by_domain.setdefault(email_domain(email), set()).add(draw_id)
+
+    rows: Dict[str, DomainRow] = {}
+    for p in people.values():
+        if not p.domain:
+            continue
+        d = rows.setdefault(p.domain, DomainRow(p.domain, 0, 0, 0, 0, 0, None))
+        d.people += 1
+        d.users += 1 if p.user_id else 0
+        d.organizers += 1 if p.organized else 0
+        d.joined += p.joined
+        if p.last_seen and (d.last_seen is None or p.last_seen > d.last_seen):
+            d.last_seen = p.last_seen
+    for name, d in rows.items():
+        d.draws = len(draws_by_domain.get(name, ()))
+    return list(rows.values())
+
+
+def list_domains(
+    db: Session, *, q: str = "", companies_only: bool = True, sort: str = "people", page: Union[str, int, None] = 1
+) -> Page[DomainRow]:
+    rows = _domain_rows(db)
+    if companies_only:
+        rows = [r for r in rows if r.company]
+    q = clean_domain(q)
+    if q:
+        rows = [r for r in rows if q in r.domain]
+    never = datetime.min.replace(tzinfo=timezone.utc)
+    keys = {
+        "people": lambda r: (-r.people, -r.draws, r.domain),
+        "draws": lambda r: (-r.draws, -r.people, r.domain),
+        "last": lambda r: (-(r.last_seen or never).timestamp(), r.domain),
+        "domain": lambda r: r.domain,
+    }
+    rows.sort(key=keys.get(sort, keys["people"]))
+    return _page_of(rows, page)
+
+
+def top_companies(db: Session, limit: int = 8) -> List[DomainRow]:
+    return list_domains(db, companies_only=True, sort="people").items[:limit]
+
+
+@dataclass
+class PersonDetail:
+    row: PersonRow
+    names: List[str]  # every name this address used, most recent first
+    user: Optional[User]
+    devices: int
+    organized: List[DrawRow]
+    participations: List[ParticipationRow]
+    unsubscribed_at: Optional[datetime]
+
+
+def get_person(db: Session, email: str) -> Optional[PersonDetail]:
+    email = clean_query(email).lower()
+    if not email:
+        return None
+    row = _all_people(db).get(email)
+    if not row:
+        return None
+    participations = [
+        _participation_row(r) for r in _participations_query(db).filter(func.lower(Participant.email) == email).all()
+    ]
+    names: List[str] = []
+    for p in participations:
+        name = f"{p.participant.first_name} {p.participant.last_name}".strip()
+        if name and name not in names:
+            names.append(name)
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+    organized = [_draw_row(r) for r in _draw_rows_query(db).filter(Draw.creator_id == user.id).all()] if user else []
+    devices = db.query(func.count(Device.id)).filter(Device.user_id == user.id).scalar() if user else 0
+    unsub = db.query(EmailUnsubscribe).filter(func.lower(EmailUnsubscribe.email) == email).first()
+    return PersonDetail(
+        row=row, names=names, user=user, devices=devices or 0, organized=organized,
+        participations=participations, unsubscribed_at=unsub.created_at if unsub else None,
+    )
+
+
+@dataclass
+class SearchResults:
+    q: str
+    people: List[PersonRow]
+    people_total: int
+    draws: List[DrawRow]
+    domains: List[DomainRow]
+
+
+SEARCH_LIMIT = 30
+
+
+def search_all(db: Session, q: str) -> SearchResults:
+    """One box for everything: people (participants, organizers, users), draws and companies."""
+    q = clean_query(q)
+    if len(q) < MIN_PEOPLE_QUERY and not parse_id(q.lstrip("#")):
+        return SearchResults(q, [], 0, [], [])
+    needle = q.casefold().lstrip("@")
+
+    people = list_people(db, PeopleFilters(q=q, sort="total"), page=1)
+
+    draw_query = _draw_rows_query(db)
+    conditions = [_contains(User.email, q), _contains(Draw.invite_code, q)]
+    draw_id = parse_id(q.lstrip("#"))
+    if draw_id:
+        conditions.append(Draw.id == draw_id)
+    # draws where someone with that name or e-mail takes part
+    matching_participants = (
+        db.query(Participant.draw_id)
+        .filter(or_(
+            _contains(Participant.email, q),
+            _contains(Participant.first_name + " " + Participant.last_name, q),
+        ))
+    )
+    conditions.append(Draw.id.in_(matching_participants))
+    draws = [_draw_row(r) for r in draw_query.filter(or_(*conditions)).limit(SEARCH_LIMIT).all()]
+
+    domains = [d for d in _domain_rows(db) if needle and needle in d.domain]
+    domains.sort(key=lambda d: (-d.people, d.domain))
+    return SearchResults(q, people.items[:SEARCH_LIMIT], people.total, draws, domains[:12])
+
+
+@dataclass
+class UnsubscribeRow:
+    email: str
+    created_at: datetime
+    person: Optional[PersonRow]
+
+
+def list_unsubscribes(db: Session, page: Union[str, int, None] = 1) -> Page[UnsubscribeRow]:
+    people = _all_people(db)
+    rows = [
+        UnsubscribeRow(u.email, u.created_at, people.get((u.email or "").lower()))
+        for u in db.query(EmailUnsubscribe).order_by(EmailUnsubscribe.created_at.desc(), EmailUnsubscribe.id.desc())
+    ]
+    return _page_of(rows, page)

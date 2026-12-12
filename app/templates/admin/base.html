@@ -14,8 +14,14 @@
       <a href="/admin" {% if section == "overview" %}aria-current="page"{% endif %}>Özet</a>
       <a href="/admin/draws" {% if section == "draws" %}aria-current="page"{% endif %}>Çekilişler</a>
       <a href="/admin/users" {% if section == "users" %}aria-current="page"{% endif %}>Kullanıcılar</a>
-      <a href="/admin/people" {% if section == "people" %}aria-current="page"{% endif %}>Kişi ara</a>
+      <a href="/admin/persons" {% if section == "persons" %}aria-current="page"{% endif %}>Kişiler</a>
+      <a href="/admin/domains" {% if section == "domains" %}aria-current="page"{% endif %}>Şirketler</a>
+      <a href="/admin/people" {% if section == "people" %}aria-current="page"{% endif %}>Kim kime çıktı</a>
+      <a href="/admin/unsubscribes" {% if section == "unsubscribes" %}aria-current="page"{% endif %}>E-postadan çıkanlar</a>
     </nav>
+    <form class="topsearch" method="get" action="/admin/search" role="search">
+      <input type="search" name="q" value="{{ q if section == 'search' else '' }}" placeholder="İsim, e-posta, @şirket.com, #çekiliş…" aria-label="Her şeyde ara">
+    </form>
     <form class="logout" method="post" action="/admin/logout">
       <button type="submit">Çıkış</button>
     </form>

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pager, empty, email_link, domain_link %}
+{% block title %}E-postadan çıkanlar{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>E-postadan çıkanlar</h1>
+    <p class="lede">Toplu e-postalardan (duyurular) çıkan adresler. Bu kişilere çekiliş sonucu gibi işlem e-postaları gitmeye devam eder.</p>
+  </div>
+  {% if result.items %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>E-posta</th><th>Domain</th><th>Ad</th><th>Çıktığı zaman</th><th class="num">Katıldığı</th><th class="num">Açtığı</th><th>Hesap</th></tr></thead>
+        <tbody>
+          {% for u in result.items %}
+          <tr>
+            <td>{{ email_link(u.email) }}</td>
+            <td>{{ domain_link(u.person.domain if u.person else "") }}</td>
+            <td>{{ u.person.name if u.person and u.person.name else "—" }}</td>
+            <td class="nowrap">{{ u.created_at|istanbul }}</td>
+            <td class="num">{{ u.person.joined if u.person else 0 }}</td>
+            <td class="num">{{ u.person.organized if u.person else 0 }}</td>
+            <td>{% if u.person and u.person.user_id %}<a class="pill pill-link" href="/admin/users/{{ u.person.user_id }}">kullanıcı</a>{% else %}<span class="muted">misafir</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {{ pager(result, "/admin/unsubscribes", params) }}
+  {% else %}
+    {{ empty("Kimse çıkmamış", "Herkes Noel Baba'dan haber almaktan mutlu.") }}
+  {% endif %}
+{% endblock %}

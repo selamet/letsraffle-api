@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import people_table, pager, empty %}
+{% block title %}Kişiler{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Kişiler</h1>
+    <p class="lede">Uygulamada geçen her e-posta tek satırda: kaç çekilişe katıldı, kaç çekiliş açtı, hesabı var mı, en son ne zaman göründü. Başlıklara tıklayıp sırala.</p>
+  </div>
+  <form class="filters" method="get" action="/admin/persons">
+    <label>Ad ya da e-posta
+      <input type="search" name="q" value="{{ f.q }}" placeholder="örn. ayşe ya da ayse@">
+    </label>
+    <label>Domain
+      <input type="text" name="domain" value="{{ f.domain }}" placeholder="örn. trendyol.com">
+    </label>
+    <label>Kimler
+      <select name="kind">
+        {% for key, label in kinds.items() %}<option value="{{ key }}" {% if key == f.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Sırala
+      <select name="sort">
+        {% for key, label in sorts.items() %}<option value="{{ key }}" {% if key == f.sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Göster</button>
+    {% if params.q or params.domain or params.kind %}<a class="clear" href="/admin/persons">Temizle</a>{% endif %}
+  </form>
+  {% if result.items %}
+    <p class="note">{{ result.total }} kişi.</p>
+    {{ people_table(result.items, f.sort, "/admin/persons", params) }}
+    {{ pager(result, "/admin/persons", params) }}
+  {% else %}
+    {{ empty("Kimse yok", "Filtreleri biraz gevşet.") }}
+  {% endif %}
+{% endblock %}

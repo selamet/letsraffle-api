@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import draws_table, empty %}
+{% from "_macros.html" import draws_table, empty, people_table, domains_table %}
 {% block title %}Özet{% endblock %}
 {% block content %}
   <div class="page-head">
@@ -12,7 +12,7 @@
     <a class="stat stat-green" href="/admin/people"><span class="stat-num">{{ o.participants }}</span><span class="stat-label">katılımcı</span></a>
     <a class="stat stat-gold" href="/admin/users"><span class="stat-num">{{ o.users }}</span><span class="stat-label">kullanıcı</span></a>
     <div class="stat stat-plain"><span class="stat-num">{{ o.devices }}</span><span class="stat-label">cihaz</span></div>
-    <div class="stat stat-plain"><span class="stat-num">{{ o.unsubscribes }}</span><span class="stat-label">e-postadan çıkan</span></div>
+    <a class="stat stat-plain" href="/admin/unsubscribes"><span class="stat-num">{{ o.unsubscribes }}</span><span class="stat-label">e-postadan çıkan</span></a>
   </section>
 
   <section class="panel">
@@ -66,6 +66,22 @@
         </table>
       </div>
     </details>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>En çok çekilişe katılanlar</h2>
+      <a href="/admin/persons?sort=joined">Tüm kişiler →</a>
+    </div>
+    {% if top_people %}{{ people_table(top_people) }}{% else %}{{ empty("Henüz kimse yok") }}{% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Öne çıkan şirketler</h2>
+      <a href="/admin/domains">Tüm şirketler →</a>
+    </div>
+    {% if companies %}{{ domains_table(companies) }}{% else %}{{ empty("Henüz şirket e-postası yok", "Herkes gmail kullanıyor gibi.") }}{% endif %}
   </section>
 
   <section class="panel">

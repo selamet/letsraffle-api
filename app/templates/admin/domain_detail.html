@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import people_table, pager %}
+{% block title %}@{{ domain }}{% endblock %}
+{% block content %}
+  <p class="crumb"><a href="/admin/domains">← Şirketler</a></p>
+  <div class="page-head">
+    <h1>@{{ domain }}</h1>
+    <p class="lede">Bu domainden e-postası olan herkes.</p>
+  </div>
+  {% if d %}
+  <section class="stats" aria-label="Özet">
+    <div class="stat stat-green"><span class="stat-num">{{ d.people }}</span><span class="stat-label">kişi</span></div>
+    <div class="stat stat-gold"><span class="stat-num">{{ d.users }}</span><span class="stat-label">kullanıcı</span></div>
+    <div class="stat stat-red"><span class="stat-num">{{ d.organizers }}</span><span class="stat-label">organizatör</span></div>
+    <div class="stat stat-plain"><span class="stat-num">{{ d.draws }}</span><span class="stat-label">çekiliş</span></div>
+  </section>
+  {% endif %}
+  {{ people_table(result.items, sort, "/admin/domains/" ~ domain, params) }}
+  {{ pager(result, "/admin/domains/" ~ domain, params) }}
+{% endblock %}
