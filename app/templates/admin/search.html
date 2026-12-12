@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import people_table, draws_table, domains_table, empty %}
+{% block title %}Ara{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Her şeyde ara</h1>
+    <p class="lede">İsim, e-posta, <code>@şirket.com</code>, davet kodu ya da <code>#123</code> yaz: katılımcılar, organizatörler, kullanıcılar, çekilişler ve şirketler birlikte gelir.</p>
+  </div>
+  <form class="filters filters-big" method="get" action="/admin/search">
+    <label>Ne arıyorsun?
+      <input type="search" name="q" value="{{ q }}" placeholder="örn. ayşe, @trendyol.com, miskin-penguen, #292" autofocus>
+    </label>
+    <button type="submit">Ara</button>
+  </form>
+
+  {% if too_short %}
+    <p class="alert" role="status">En az 2 karakter yaz</p>
+  {% elif q %}
+    {% if not (r.people or r.draws or r.domains) %}
+      {{ empty("Hiçbir şey bulunamadı", "Elfler her köşeye baktı.") }}
+    {% endif %}
+
+    {% if r.domains %}
+    <section class="panel">
+      <h2>Şirketler <span class="count">{{ r.domains|length }}</span></h2>
+      {{ domains_table(r.domains) }}
+    </section>
+    {% endif %}
+
+    {% if r.people %}
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Kişiler <span class="count">{{ r.people_total }}</span></h2>
+        {% if r.people_total > r.people|length %}<a href="/admin/persons?{{ {'q': q}|urlencode }}">Hepsini tabloda gör →</a>{% endif %}
+      </div>
+      <p class="note">Katılımcı, organizatör ya da kullanıcı olarak geçen herkes; e-postaya göre tek satırda.</p>
+      {{ people_table(r.people) }}
+    </section>
+    {% endif %}
+
+    {% if r.draws %}
+    <section class="panel">
+      <h2>Çekilişler <span class="count">{{ r.draws|length }}</span></h2>
+      <p class="note">Numarası, davet kodu, organizatörü ya da bir katılımcısı aramayla eşleşen çekilişler.</p>
+      {{ draws_table(r.draws) }}
+    </section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

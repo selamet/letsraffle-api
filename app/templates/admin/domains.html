@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import domains_table, pager, empty %}
+{% block title %}Şirketler{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Şirketler ve domainler</h1>
+    <p class="lede">E-posta adreslerinin @'ten sonrası: hangi şirketten kaç kişi, kaç çekilişte. Gmail, Hotmail gibi kişisel adresler varsayılan olarak gizli.</p>
+  </div>
+  <form class="filters" method="get" action="/admin/domains">
+    <label>Domain
+      <input type="search" name="q" value="{{ f.q }}" placeholder="örn. trendyol ya da heybooster.ai">
+    </label>
+    <label>Göster
+      <select name="companies">
+        <option value="1" {% if f.companies == "1" %}selected{% endif %}>Sadece şirketler</option>
+        <option value="0" {% if f.companies == "0" %}selected{% endif %}>Kişisel adresler dahil</option>
+      </select>
+    </label>
+    <input type="hidden" name="sort" value="{{ f.sort }}">
+    <button type="submit">Göster</button>
+  </form>
+  {% if result.items %}
+    <p class="note">{{ result.total }} domain.</p>
+    {{ domains_table(result.items, f.sort, "/admin/domains", params) }}
+    {{ pager(result, "/admin/domains", params) }}
+  {% else %}
+    {{ empty("Domain bulunamadı") }}
+  {% endif %}
+{% endblock %}

@@ -21,7 +21,7 @@
 {% endmacro %}
 
 {% macro person(p) %}
-  {% if p %}<a class="person" href="/admin/people?{{ {'q': p.email}|urlencode }}">{{ p.first_name }} {{ p.last_name }}</a>{% else %}<span class="muted">—</span>{% endif %}
+  {% if p %}<a class="person" href="/admin/person?{{ {'email': p.email|lower}|urlencode }}">{{ p.first_name }} {{ p.last_name }}</a>{% else %}<span class="muted">—</span>{% endif %}
 {% endmacro %}
 
 {% macro organizer(creator_id, creator_email) %}
@@ -83,5 +83,77 @@
     <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 26h48v30H8z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M4 16h56v10H4z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M32 16v40M32 16c-6-12-18-8-12 0M32 16c6-12 18-8 12 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
     <p class="empty-title">{{ title }}</p>
     {% if hint %}<p class="empty-hint">{{ hint }}</p>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro email_link(email) %}<a class="break" href="/admin/person?{{ {'email': email}|urlencode }}">{{ email }}</a>{% endmacro %}
+
+{% macro domain_link(domain) %}{% if domain %}<a class="pill pill-link" href="/admin/domains/{{ domain }}">@{{ domain }}</a>{% endif %}{% endmacro %}
+
+{% macro sort_head(label, key, current, base_url, params) %}
+  {% if key == current %}<span class="sorted" aria-sort="descending">{{ label }} ▾</span>{% else %}<a class="sort-link" href="{{ base_url }}?{{ dict(params, sort=key, page=1)|urlencode }}">{{ label }}</a>{% endif %}
+{% endmacro %}
+
+{% macro people_table(rows, sort="", base_url="", params={}) %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% if base_url %}{{ sort_head("Ad", "name", sort, base_url, params) }}{% else %}Ad{% endif %}</th>
+          <th>{% if base_url %}{{ sort_head("E-posta", "email", sort, base_url, params) }}{% else %}E-posta{% endif %}</th>
+          <th>{% if base_url %}{{ sort_head("Domain", "domain", sort, base_url, params) }}{% else %}Domain{% endif %}</th>
+          <th class="num">{% if base_url %}{{ sort_head("Katıldığı", "joined", sort, base_url, params) }}{% else %}Katıldığı{% endif %}</th>
+          <th class="num">{% if base_url %}{{ sort_head("Açtığı", "organized", sort, base_url, params) }}{% else %}Açtığı{% endif %}</th>
+          <th class="num">{% if base_url %}{{ sort_head("Toplam", "total", sort, base_url, params) }}{% else %}Toplam{% endif %}</th>
+          <th>Hesap</th>
+          <th>{% if base_url %}{{ sort_head("Son hareket", "last", sort, base_url, params) }}{% else %}Son hareket{% endif %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td>{% if r.name %}<a class="person" href="/admin/person?{{ {'email': r.email}|urlencode }}">{{ r.name }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{{ email_link(r.email) }}{% if r.unsubscribed %} <span class="pill pill-warn" title="Toplu e-postalardan çıktı">çıktı</span>{% endif %}</td>
+          <td>{{ domain_link(r.domain) }}</td>
+          <td class="num">{{ r.joined }}</td>
+          <td class="num">{{ r.organized }}</td>
+          <td class="num"><strong>{{ r.total }}</strong></td>
+          <td>{% if r.user_id %}<a class="pill pill-link" href="/admin/users/{{ r.user_id }}">kullanıcı</a>{% else %}<span class="muted">misafir</span>{% endif %}</td>
+          <td class="nowrap">{{ r.last_seen|istanbul }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+
+{% macro domains_table(rows, sort="", base_url="", params={}) %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{% if base_url %}{{ sort_head("Domain", "domain", sort, base_url, params) }}{% else %}Domain{% endif %}</th>
+          <th class="num">{% if base_url %}{{ sort_head("Kişi", "people", sort, base_url, params) }}{% else %}Kişi{% endif %}</th>
+          <th class="num">Kullanıcı</th>
+          <th class="num">Organizatör</th>
+          <th class="num">Katılım</th>
+          <th class="num">{% if base_url %}{{ sort_head("Çekiliş", "draws", sort, base_url, params) }}{% else %}Çekiliş{% endif %}</th>
+          <th>{% if base_url %}{{ sort_head("Son hareket", "last", sort, base_url, params) }}{% else %}Son hareket{% endif %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in rows %}
+        <tr>
+          <td><a class="id-link" href="/admin/domains/{{ d.domain }}">@{{ d.domain }}</a>{% if not d.company %} <span class="muted">kişisel</span>{% endif %}</td>
+          <td class="num"><strong>{{ d.people }}</strong></td>
+          <td class="num">{{ d.users }}</td>
+          <td class="num">{{ d.organizers }}</td>
+          <td class="num">{{ d.joined }}</td>
+          <td class="num">{{ d.draws }}</td>
+          <td class="nowrap">{{ d.last_seen|istanbul }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 {% endmacro %}

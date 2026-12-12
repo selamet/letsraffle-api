@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import draws_table, participations_table, empty, domain_link %}
+{% block title %}{{ p.row.email }}{% endblock %}
+{% block content %}
+  <p class="crumb"><a href="/admin/persons">← Kişiler</a></p>
+  <div class="page-head">
+    <h1 class="break">{{ p.names[0] if p.names else p.row.email }}</h1>
+    <p class="lede break">{{ p.row.email }} · {{ domain_link(p.row.domain) }}
+      {% if p.row.unsubscribed %}<span class="pill pill-warn">E-postadan çıktı · {{ p.unsubscribed_at|istanbul }}</span>{% endif %}
+    </p>
+  </div>
+
+  <section class="stats" aria-label="Özet">
+    <div class="stat stat-green"><span class="stat-num">{{ p.row.joined }}</span><span class="stat-label">katıldığı çekiliş</span></div>
+    <div class="stat stat-red"><span class="stat-num">{{ p.row.organized }}</span><span class="stat-label">açtığı çekiliş</span></div>
+    <div class="stat stat-gold"><span class="stat-num">{{ p.devices }}</span><span class="stat-label">bildirim cihazı</span></div>
+    <div class="stat stat-plain"><span class="stat-num stat-num-sm">{{ p.row.last_seen|istanbul }}</span><span class="stat-label">son hareket</span></div>
+  </section>
+
+  <section class="panel">
+    <h2>Hesap</h2>
+    <dl class="facts">
+      <div><dt>Hesap</dt><dd>{% if p.user %}<a href="/admin/users/{{ p.user.id }}">Kullanıcı #{{ p.user.id }}</a>{% else %}Yok (misafir){% endif %}</dd></div>
+      {% if p.user %}
+      <div><dt>Kayıt</dt><dd>{{ p.user.created_at|istanbul }}</dd></div>
+      <div><dt>Giriş yolları</dt><dd>{% if p.user.password %}<span class="pill">Şifre</span> {% endif %}{% if p.user.apple_sub %}<span class="pill">Apple</span> {% endif %}{% if p.user.google_sub %}<span class="pill">Google</span>{% endif %}</dd></div>
+      <div><dt>Kayıt kaynağı</dt><dd>{{ SOURCE_TR.get(p.user.source, p.user.source) if p.user.source else "—" }}</dd></div>
+      {% endif %}
+      <div><dt>Kullandığı isimler</dt><dd>{{ p.names|join(", ") if p.names else "—" }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <h2>Açtığı çekilişler <span class="count">{{ p.organized|length }}</span></h2>
+    {% if p.organized %}{{ draws_table(p.organized) }}{% else %}{{ empty("Hiç çekiliş açmamış") }}{% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Katıldığı çekilişler <span class="count">{{ p.participations|length }}</span></h2>
+    {% if p.participations %}{{ participations_table(p.participations) }}{% else %}{{ empty("Hiçbir çekilişe katılmamış") }}{% endif %}
+  </section>
+{% endblock %}

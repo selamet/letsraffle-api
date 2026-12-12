@@ -115,7 +115,9 @@ GUARD = [Depends(require_admin)]
 def overview(request: Request, db: Session = Depends(get_db)):
     data = admin_service.get_overview(db)
     peak = max([1] + [max(day.draws, day.participants) for day in data.daily])
-    return render(request, "overview.html", section="overview", o=data, peak=peak)
+    return render(request, "overview.html", section="overview", o=data, peak=peak,
+                  companies=admin_service.top_companies(db),
+                  top_people=admin_service.list_people(db, admin_service.PeopleFilters(sort="joined"), page=1).items[:8])
 
 
 @router.get("/draws", dependencies=GUARD)
@@ -185,3 +187,82 @@ def people(request: Request, q: str = "", page: str = "1", db: Session = Depends
         too_short=0 < len(q) < admin_service.MIN_PEOPLE_QUERY,
         params={"q": q},
     )
+
+
+def _bool_param(raw: str, default: bool) -> bool:
+    if raw == "":
+        return default
+    return raw not in ("0", "false", "off", "no")
+
+
+@router.get("/search", dependencies=GUARD)
+def search(request: Request, q: str = "", db: Session = Depends(get_db)):
+    q = admin_service.clean_query(q)
+    results = admin_service.search_all(db, q)
+    return render(request, "search.html", section="search", r=results, q=q,
+                  too_short=0 < len(q) < admin_service.MIN_PEOPLE_QUERY)
+
+
+@router.get("/persons", dependencies=GUARD)
+def persons(
+    request: Request,
+    q: str = "",
+    domain: str = "",
+    kind: str = "",
+    sort: str = "joined",
+    page: str = "1",
+    db: Session = Depends(get_db),
+):
+    kind = kind if kind in admin_service.PEOPLE_KINDS else ""
+    sort = sort if sort in admin_service.PEOPLE_SORTS else "joined"
+    filters = admin_service.PeopleFilters(q=q, domain=domain, kind=kind, sort=sort)
+    result = admin_service.list_people(db, filters, page=page)
+    params = {"q": admin_service.clean_query(q), "domain": admin_service.clean_domain(domain), "kind": kind, "sort": sort}
+    return render(
+        request, "persons.html", section="persons", result=result,
+        f=params, params={k: v for k, v in params.items() if v},
+        kinds=admin_service.PEOPLE_KINDS, sorts=admin_service.PEOPLE_SORTS,
+    )
+
+
+@router.get("/person", dependencies=GUARD)
+def person(request: Request, email: str = "", db: Session = Depends(get_db)):
+    detail = admin_service.get_person(db, email)
+    if not detail:
+        return render(request, "not_found.html", status_code=404, section="persons", message="Bu e-postayla kimse yok")
+    return render(request, "person.html", section="persons", p=detail)
+
+
+@router.get("/domains", dependencies=GUARD)
+def domains(
+    request: Request,
+    q: str = "",
+    companies: str = "",
+    sort: str = "people",
+    page: str = "1",
+    db: Session = Depends(get_db),
+):
+    companies_only = _bool_param(companies, True)
+    sort = sort if sort in admin_service.DOMAIN_SORTS else "people"
+    result = admin_service.list_domains(db, q=q, companies_only=companies_only, sort=sort, page=page)
+    params = {"q": admin_service.clean_domain(q), "companies": "1" if companies_only else "0", "sort": sort}
+    return render(request, "domains.html", section="domains", result=result, f=params,
+                  params={k: v for k, v in params.items() if v}, sorts=admin_service.DOMAIN_SORTS)
+
+
+@router.get("/domains/{domain}", dependencies=GUARD)
+def domain_detail(request: Request, domain: str, sort: str = "joined", page: str = "1", db: Session = Depends(get_db)):
+    domain = admin_service.clean_domain(domain)
+    sort = sort if sort in admin_service.PEOPLE_SORTS else "joined"
+    result = admin_service.list_people(db, admin_service.PeopleFilters(domain=domain, sort=sort), page=page)
+    if not domain or not result.total:
+        return render(request, "not_found.html", status_code=404, section="domains", message="Bu domainden kimse yok")
+    summary = next((d for d in admin_service.list_domains(db, q=domain, companies_only=False, page=1).items if d.domain == domain), None)
+    return render(request, "domain_detail.html", section="domains", domain=domain, d=summary, result=result,
+                  sort=sort, sorts=admin_service.PEOPLE_SORTS, params={"sort": sort})
+
+
+@router.get("/unsubscribes", dependencies=GUARD)
+def unsubscribes(request: Request, page: str = "1", db: Session = Depends(get_db)):
+    result = admin_service.list_unsubscribes(db, page=page)
+    return render(request, "unsubscribes.html", section="unsubscribes", result=result, params={})
