@@ -683,7 +683,10 @@ async def update_draw_schedule(
             detail=str(e)
         )
 
-    # a new date re-arms the day-before reminders and the "could not run" notice
+    # a new date reopens a draw that was closed for too few people,
+    # and re-arms the day-before reminders and the "could not run" notice
+    if draw.status == DrawStatus.NOT_COMPLETED.value:
+        draw.status = DrawStatus.ACTIVE.value
     draw.reminder_sent_at = None
     draw.reminder_email_sent_at = None
     draw.not_run_notified_at = None

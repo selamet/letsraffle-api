@@ -252,7 +252,7 @@ a.stat:hover { transform: translateY(-3px) rotate(-0.6deg); }
 .badge-active { background: var(--st-active-bg); color: var(--st-active-fg); }
 .badge-in_progress { background: var(--st-in_progress-bg); color: var(--st-in_progress-fg); }
 .badge-completed { background: var(--st-completed-bg); color: var(--st-completed-fg); }
-.badge-cancelled { background: var(--st-cancelled-bg); color: var(--st-cancelled-fg); }
+.badge-cancelled, .badge-not_completed { background: var(--st-cancelled-bg); color: var(--st-cancelled-fg); }
 .pill { display: inline-block; padding: 0.05rem 0.55rem; border: 1px solid var(--line); border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-soft); background: var(--paper); }
 .guest { font-style: italic; color: var(--ink-soft); }
 
