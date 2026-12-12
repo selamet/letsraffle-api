@@ -29,8 +29,8 @@ MESSAGES: Dict[str, Dict[str, Dict[str, str]]] = {
         "EN": {"title": "New participants 🎉", "body": "{count} more people joined. {total} in total."},
     },
     "draw_not_run": {
-        "TR": {"title": "Çekiliş yapılamadı ⏳", "body": "Şu an {count} katılımcı var, en az 3 gerekiyor. Davet et ya da tarihi güncelle."},
-        "EN": {"title": "The draw couldn't run ⏳", "body": "There are {count} participants so far and at least 3 are needed. Invite more people or change the date."},
+        "TR": {"title": "Çekiliş tamamlanmadı ⏳", "body": "Sadece {count} katılımcı vardı, en az 3 gerekiyor. Yeni bir tarih seçerek çekilişi yeniden açabilirsin."},
+        "EN": {"title": "Your draw wasn't completed ⏳", "body": "Only {count} people joined and at least 3 are needed. Pick a new date to reopen the draw."},
     },
     "draw_blocked": {
         "TR": {"title": "Çekiliş yapılamadı ⏳", "body": "Birbirine çıkmasın dediğin kişiler yüzünden şu an eşleşme bulunamıyor. Bir eşleşmeyi kaldır ya da birkaç kişi daha davet et."},

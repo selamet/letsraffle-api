@@ -68,7 +68,7 @@ def execute_scheduled_draw_task(self) -> Dict[str, Any]:
             ).count()
 
             if participant_count < 3:
-                _notify_not_run(db, draw, participant_count, now)
+                _close_not_completed(db, draw, participant_count, now)
                 skipped_draws.append({
                     "draw_id": draw.id,
                     "reason": "insufficient_participants",
@@ -133,12 +133,22 @@ def _exclusions_feasible(db: Session, draw_id: int) -> bool:
     return is_feasible(ids, pairs)
 
 
+def _close_not_completed(db: Session, draw: Draw, participant_count: int, now: datetime) -> bool:
+    """
+    The date passed with too few people: mark the draw not completed and tell the organizer once.
+
+    It no longer waits for a third person; picking a new date (PUT /schedule) reopens it.
+    """
+    draw.status = DrawStatus.NOT_COMPLETED.value
+    db.commit()
+    return _notify_not_run(db, draw, participant_count, now)
+
+
 def _notify_not_run(db: Session, draw: Draw, participant_count: int, now: datetime, reason: str = "participants") -> bool:
     """
-    Tell the organizer (push + e-mail) that a scheduled draw could not run for lack of participants.
+    Tell the organizer (push + e-mail) that a scheduled draw could not run.
 
-    The draw stays active and is picked up again every hour, so this only happens once per
-    schedule: `not_run_notified_at` is cleared when the organizer picks a new date.
+    Only once per schedule: `not_run_notified_at` is cleared when the organizer picks a new date.
     """
     if draw.not_run_notified_at is not None or not draw.creator_id:
         return False

@@ -58,7 +58,7 @@ class EmailService:
         },
         'draw_not_run': {
             'template': 'draw-not-run.html',
-            'subject': {'TR': '⏳ Çekiliş yapılamadı: {name}', 'EN': "⏳ Your draw couldn't run: {name}"},
+            'subject': {'TR': '⏳ Çekiliş tamamlanmadı: {name}', 'EN': "⏳ Your draw wasn't completed: {name}"},
         },
         'draw_reminder': {
             'template': 'draw-reminder.html',

@@ -49,7 +49,7 @@ def istanbul_day(value) -> str:
     return f"{value.day} {MONTHS_TR[value.month - 1]}"
 
 
-STATUS_TR = {"active": "Aktif", "in_progress": "Sürüyor", "completed": "Tamamlandı", "cancelled": "İptal"}
+STATUS_TR = {"active": "Aktif", "in_progress": "Sürüyor", "completed": "Tamamlandı", "cancelled": "İptal", "not_completed": "Tamamlanmadı"}
 TYPE_TR = {"manual": "Manuel", "dynamic": "Davetli"}
 # Keys are draw/user `source` values; `none` stands for rows created before the source was recorded.
 SOURCE_TR = {"ios": "iOS", "web": "Web", "unknown": "Bilinmiyor", admin_service.SOURCE_NOT_RECORDED: "Kayıt yok"}

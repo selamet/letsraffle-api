@@ -16,6 +16,8 @@ class DrawStatus(str, Enum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+    # The scheduled date passed with fewer than 3 participants; a new date reopens it.
+    NOT_COMPLETED = "not_completed"
 
 
 class Language(str, Enum):
